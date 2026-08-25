@@ -8,6 +8,7 @@ Sonic Pi buffer (v3.2+) and run with `Cmd/Alt + R`.
 | File | What it is |
 |---|---|
 | `01_first_jam.rb` | A minor slow-house sketch: kick, swung hats, euclidean perc, prophet pad, tb303 bass, optional pentatonic lead. |
+| `02_play_era.rb` | Downtempo in the Moby *Play* idiom, ~98bpm: filtered breakbeat, hymnal piano over 9th voicings, sub, vinyl crackle. Arranged — a `:conductor` walks a bar chart and voices enter and drop out. |
 
 ## How to play with it
 
@@ -23,6 +24,11 @@ Sonic Pi buffer (v3.2+) and run with `Cmd/Alt + R`.
   on every Run and can't be read from another loop. The time-state store can.
 - **`sync:` to align loops.** Everything syncs to `:kick` so re-running one loop
   never drifts against the others.
+- **Arrangement by cue payload.** In `02_play_era.rb` the `:conductor` loop
+  ticks a bar chart and `cue`s each bar with the list of live voices *and* the
+  current chord. Voices `sync :bar` and `next unless` they're in the cast. The
+  payload rides on the cue rather than going through `set`/`get`, so no voice
+  can race the conductor's writes. To rearrange the track, edit `SECTIONS`.
 - **One `.tick` per bar, per loop.** Tick counters are thread-local, so one
   `live_loop` cannot read another's pointer — voices that share a progression
   each tick it once per bar and stay in step via `sync:`.
