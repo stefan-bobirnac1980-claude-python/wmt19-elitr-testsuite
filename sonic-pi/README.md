@@ -25,10 +25,16 @@ Sonic Pi buffer (v3.2+) and run with `Cmd/Alt + R`.
 - **`sync:` to align loops.** Everything syncs to `:kick` so re-running one loop
   never drifts against the others.
 - **Arrangement by cue payload.** In `02_play_era.rb` the `:conductor` loop
-  ticks a bar chart and `cue`s each bar with the list of live voices *and* the
-  current chord. Voices `sync :bar` and `next unless` they're in the cast. The
-  payload rides on the cue rather than going through `set`/`get`, so no voice
-  can race the conductor's writes. To rearrange the track, edit `SECTIONS`.
+  ticks a bar chart and `cue`s each bar with its section name and chord.
+  Voices `sync :bar` and `next unless` they're in the cast. The payload rides
+  on the cue rather than going through `set`/`get`, so no voice can race the
+  conductor's writes. To rearrange the track, edit `SECTIONS`.
+- **Only immutable values go through a `cue`.** Sonic Pi rejects a mutable
+  value (a plain Ruby `Array`, say) in cue opts, which kills the cueing loop
+  on its first iteration — and then every voice waits forever on a cue that
+  never arrives and the track is silent with no obvious error. Send symbols,
+  numbers, strings, or rings; keep arrays in a constant the loops read
+  directly, as `CAST` does.
 - **One `.tick` per bar, per loop.** Tick counters are thread-local, so one
   `live_loop` cannot read another's pointer — voices that share a progression
   each tick it once per bar and stay in step via `sync:`.

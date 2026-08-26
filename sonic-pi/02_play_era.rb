@@ -3,8 +3,8 @@
 # over 9th voicings, round sub, vinyl crackle under everything.
 #
 # The point of this one is the ARRANGEMENT. A :conductor loop walks a bar
-# chart and cues each bar with the list of voices that are live; every other
-# loop syncs to that cue and sits out the bars it is not named in. So the
+# chart and cues each bar with its section name; every other
+# loop syncs to that cue and sits out the sections it is not cast in. So the
 # track builds and strips instead of looping forever.
 #
 # To rearrange: edit SECTIONS, hit Run. The chart swaps in at the next bar.
@@ -25,8 +25,19 @@ SECTIONS = [
   [ 8, :outro,     [:hiss, :pad, :bell]]
 ]
 
-# one entry per bar, so the conductor just ticks through it
-CHART = SECTIONS.flat_map { |bars, name, voices| [[name, voices]] * bars }.ring
+# one section name per bar, so the conductor just ticks through it
+CHART = SECTIONS.flat_map { |bars, name, _voices| [name] * bars }.ring
+
+# section name -> the voices live in it. Read directly by each loop, NOT
+# passed through the cue: cue only accepts immutable values, and a plain
+# Ruby Array is mutable. Sending one kills the conductor on bar 0 and the
+# whole track goes silent, because every voice then waits on a cue that
+# never comes.
+CAST = SECTIONS.map { |_bars, name, voices| [name, voices] }.to_h
+
+define :playing? do |voice, section|
+  CAST[section].include?(voice)
+end
 
 # i - VI - III - VII in D minor, voiced with 9ths so it stays warm
 PROG = ring(
@@ -37,10 +48,11 @@ PROG = ring(
 )
 
 live_loop :conductor do
-  name, voices = CHART.tick
-  # payload rides on the cue, so voices never race the conductor's writes
-  cue :bar, section: name, voices: voices, n: look, chord: PROG.look
-  puts "bar #{look}  #{name}"
+  section = CHART.tick
+  root, quality = PROG.look          # same counter as CHART, wraps every 4 bars
+  # everything on this cue is a symbol or an integer -- all immutable
+  cue :bar, section: section, root: root, quality: quality, n: look
+  puts "bar #{look}  #{section}"
   sleep 4
 end
 
@@ -51,7 +63,7 @@ end
 
 live_loop :hiss do
   b = sync :bar
-  next unless b[:voices].include?(:hiss)
+  next unless playing?(:hiss, b[:section])
   # stretch one bar's worth of crackle across the bar
   sample :vinyl_hiss, amp: 0.14,
          rate: sample_duration(:vinyl_hiss) / 4.0
@@ -61,7 +73,7 @@ end
 
 live_loop :break do
   b = sync :bar
-  next unless b[:voices].include?(:break)
+  next unless playing?(:break, b[:section])
   quiet = (b[:section] == :beat_in)
 
   # the break itself: time-stretched to the bar and filtered down to a bed
@@ -75,7 +87,7 @@ end
 
 live_loop :kit do
   b = sync :bar
-  next unless b[:voices].include?(:break)
+  next unless playing?(:break, b[:section])
 
   # reinforce the break with a soft, slow backbeat: [onset, sample, amp]
   hits = [[0.0, :bd_fat, 1.5], [1.0, :drum_snare_soft, 1.1],
@@ -93,8 +105,8 @@ end
 
 live_loop :sub do
   b = sync :bar
-  next unless b[:voices].include?(:sub)
-  root, = b[:chord]
+  next unless playing?(:sub, b[:section])
+  root = b[:root]
 
   use_synth :tri
   with_fx :lpf, cutoff: 72 do
@@ -108,8 +120,8 @@ end
 
 live_loop :piano do
   b = sync :bar
-  next unless b[:voices].include?(:piano)
-  root, quality = b[:chord]
+  next unless playing?(:piano, b[:section])
+  root, quality = b[:root], b[:quality]
   notes = chord(root, quality)
   open  = (b[:section] == :peak) ? 120 : 96
 
@@ -129,8 +141,8 @@ end
 
 live_loop :pad do
   b = sync :bar
-  next unless b[:voices].include?(:pad)
-  root, quality = b[:chord]
+  next unless playing?(:pad, b[:section])
+  root, quality = b[:root], b[:quality]
 
   use_synth :hollow
   with_fx :reverb, room: 0.95, mix: 0.7 do
@@ -145,8 +157,8 @@ end
 
 live_loop :choir do
   b = sync :bar
-  next unless b[:voices].include?(:choir)
-  root, = b[:chord]
+  next unless playing?(:choir, b[:section])
+  root = b[:root]
 
   with_fx :echo, phase: 0.75, decay: 6, mix: 0.25 do
     sample :ambi_choir,
@@ -159,8 +171,8 @@ end
 
 live_loop :bell do
   b = sync :bar
-  next unless b[:voices].include?(:bell)
-  root, = b[:chord]
+  next unless playing?(:bell, b[:section])
+  root = b[:root]
 
   use_synth :pretty_bell
   high = scale(root, :minor_pentatonic, num_octaves: 2)
